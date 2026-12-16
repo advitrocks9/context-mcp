@@ -7,12 +7,14 @@ from typing import Any
 
 import httpx
 
+from context_mcp import modules
 from context_mcp.imperial import auth, http
 from context_mcp.imperial.util import TTL_DAY, TTL_HOUR, academic_year, save_file, target
 
 P = "panopto"
 BASE = "https://imperial.cloud.panopto.eu/Panopto"
 API = f"{BASE}/api/v1"
+_CODED = re.compile(r"^[A-Z]{3,5}\d")
 
 
 def _term_tag(year: str) -> str:
@@ -22,7 +24,17 @@ def _term_tag(year: str) -> str:
 
 def _query(module: str) -> str:
     module = module.upper()
-    return module if module.startswith("MATH") else "COMP" + module.split(".")[0]
+    return module if _CODED.match(module) else "COMP" + module.split(".")[0]
+
+
+def _module_codes(year: str) -> list[str]:
+    if modules.on("scientia"):
+        from context_mcp.imperial import scientia
+        return [m["code"] for m in scientia.modules(year)]
+    if modules.on("canvas"):
+        from context_mcp.imperial import canvas
+        return sorted({code for c in canvas.courses() for code in c["modules"]})
+    return []
 
 
 def _refresh_csrf() -> None:
@@ -58,8 +70,9 @@ def folders(query: str = "", year: str = "") -> list[dict[str, Any]]:
     year = year or academic_year()
     tag = _term_tag(year)
     if not query:
-        from context_mcp.imperial import scientia
-        queries = [_query(m["code"]) for m in scientia.modules(year)]
+        queries = [_query(code) for code in _module_codes(year)]
+        if not queries:
+            raise ValueError("Pass query. Listing every folder needs the scientia or canvas module.")
     else:
         queries = [query]
     seen: dict[str, dict[str, Any]] = {}
