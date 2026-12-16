@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from context_mcp import browser
+from context_mcp import browser, modules
 from context_mcp.common import CONFIG_DIR, notify
 
 STORE = CONFIG_DIR / "imperial-auth.json"
@@ -138,7 +138,7 @@ def status() -> dict[str, Any]:
     state = _load()
     now = time.time()
     out = {}
-    for provider in WARM:
+    for provider in modules.imperial():
         cred = state.get(provider, {})
         fetched = cred.get("fetched", 0)
         has = bool(cred.get("token") or cred.get("cookie"))
@@ -209,8 +209,10 @@ def _reset_browser() -> None:
 
 
 def refresh(providers: list[str] | None = None, headed: bool = False) -> dict[str, str]:
-    targets = providers or list(WARM)
+    targets = [p for p in providers or modules.imperial() if p in WARM]
     result: dict[str, str] = {}
+    if not targets:
+        return result
     with _lock, browser.session():
         _reset_browser()
         state = _load()

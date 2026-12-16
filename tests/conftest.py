@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from context_mcp import modules
 from context_mcp.common import load_env
 from context_mcp.imperial import auth as imperial_auth
 from context_mcp.imperial import http as imperial_http
@@ -16,8 +17,7 @@ from context_mcp.mail import outlook_auth
 from context_mcp.whatsapp import db as whatsapp_db
 
 GMAIL_KEYS = ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")
-IMPERIAL_SETUP = "uv run python -m context_mcp.imperial.setup scientia labts, then context_mcp.imperial.refresh"
-SSO_SETUP = "uv run python -m context_mcp.imperial.refresh after the Outlook sign-in"
+IMPERIAL_SETUP = "uv run python -m context_mcp.imperial.setup, then uv run python -m context_mcp.imperial.refresh"
 
 
 def _imperial(provider: str) -> bool:
@@ -26,6 +26,7 @@ def _imperial(provider: str) -> bool:
 
 GROUPS = {
     "mcp": (lambda: True, ""),
+    "modules": (lambda: True, ""),
     "imperial": (lambda: True, ""),
     "gmail": (
         lambda: all(load_env().get(k) for k in GMAIL_KEYS),
@@ -34,15 +35,23 @@ GROUPS = {
     "outlook": (lambda: outlook_auth.STATE.exists(), "uv run python -m context_mcp.mail.setup"),
     "scientia": (lambda: _imperial("scientia"), IMPERIAL_SETUP),
     "labts": (lambda: _imperial("labts"), IMPERIAL_SETUP),
-    "canvas": (lambda: _imperial("canvas"), SSO_SETUP),
-    "panopto": (lambda: _imperial("panopto"), SSO_SETUP),
-    "ed": (lambda: _imperial("ed"), SSO_SETUP),
+    "canvas": (lambda: _imperial("canvas"), IMPERIAL_SETUP),
+    "panopto": (lambda: _imperial("panopto"), IMPERIAL_SETUP),
+    "ed": (lambda: _imperial("ed"), IMPERIAL_SETUP),
     "whatsapp": (lambda: whatsapp_db.DB_PATH.exists(), "sign in to WhatsApp Desktop"),
     "linkedin": (lambda: linkedin_browser.USER_DATA_DIR.exists(), "uv run python -m context_mcp.linkedin.login"),
 }
 
 _group: dict[str, str] = {}
 _outcomes: dict[str, Counter[str]] = defaultdict(Counter)
+
+
+def enabled(group: str) -> bool:
+    if group in ("mcp", "modules"):
+        return True
+    if group == "imperial":
+        return bool(modules.imperial())
+    return modules.on(group)
 
 
 @cache
@@ -70,6 +79,8 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
     group = _group[item.nodeid]
+    if not enabled(group):
+        pytest.skip(f"{group} disabled")
     if not ready(group):
         pytest.skip(f"{group} not set up")
 
@@ -84,6 +95,9 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
     for group, (_, hint) in GROUPS.items():
         counts = _outcomes.get(group)
         if counts is None:
+            continue
+        if not enabled(group):
+            terminalreporter.write_line(f"{group:<9} disabled")
             continue
         if not ready(group):
             terminalreporter.write_line(f"{group:<9} not set up: {hint}", yellow=True)

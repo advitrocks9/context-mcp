@@ -1,9 +1,10 @@
 import pytest
 
+from context_mcp import modules
 from tests.client import one, raw, tools
 
-GROUPS = {"mail", "calendar", "whatsapp", "linkedin", "scientia", "canvas", "panopto", "ed", "labts", "imperial"}
-WITH_DELETES = {"mail", "calendar"}
+GROUPS = modules.tools()
+WITH_DELETES = {"mail", "calendar"} & GROUPS
 FORBIDDEN = ("send", "post", "publish", "invite", "reply", "permanent", "empty_trash")
 RESERVED = {"help", "ops", "schema"}
 
@@ -27,9 +28,10 @@ def test_no_operation_is_shadowed_by_a_reserved_op(group):
     assert not _ops(group) & RESERVED
 
 
-def test_unknown_operation_lists_the_valid_ones():
-    [reply] = raw("scientia", "nope")
-    assert reply["error"] == "unknown op 'nope'" and "modules" in reply["ops"]
+@pytest.mark.parametrize("group", sorted(GROUPS))
+def test_unknown_operation_lists_the_valid_ones(group):
+    [reply] = raw(group, "nope")
+    assert reply["error"] == "unknown op 'nope'" and set(reply["ops"]) == _ops(group)
 
 
 def test_no_operation_sends_posts_or_permanently_deletes():
