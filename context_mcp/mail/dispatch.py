@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from context_mcp import modules
 from context_mcp.common import parallel_map, parse_date
 from context_mcp.mail import gmail, outlook
 from context_mcp.mail.outlook_auth import have_credentials
@@ -16,9 +17,9 @@ PROVIDERS = {"gmail": gmail, "outlook": outlook}
 def targets(provider: str) -> list[tuple[str, Any]]:
     normalized = (provider or "both").lower()
     if normalized == "both":
-        return [("gmail", gmail), ("outlook", outlook)]
+        return [(p, PROVIDERS[p]) for p in modules.mail_providers()]
     if normalized in PROVIDERS:
-        return [(normalized, PROVIDERS[normalized])]
+        return [(modules.require(normalized), PROVIDERS[normalized])]
     raise ValueError("provider must be 'gmail', 'outlook', or 'both'")
 
 
@@ -26,7 +27,7 @@ def one(provider: str) -> Any:
     normalized = (provider or "").lower()
     if normalized not in PROVIDERS:
         raise ValueError("This action needs a specific provider: 'gmail' or 'outlook'.")
-    return PROVIDERS[normalized]
+    return PROVIDERS[modules.require(normalized)]
 
 
 def _merge(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -133,6 +134,7 @@ def prewarm() -> None:
         except Exception as exc:
             print(f"prewarm {name}: {exc}", file=sys.stderr)
 
-    warm("gmail", _warm_gmail)
-    if have_credentials():
+    if modules.on("gmail"):
+        warm("gmail", _warm_gmail)
+    if modules.on("outlook") and have_credentials():
         warm("outlook", outlook.list_folders)

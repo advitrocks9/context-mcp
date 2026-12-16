@@ -1,12 +1,19 @@
 import pytest
 
+from context_mcp import modules
 from tests.client import assert_download, call, one
 
 
 @pytest.fixture(scope="module")
 def recordings() -> list[dict]:
-    for module in call("scientia", "modules"):
-        if rows := call("panopto", "recordings", module=module["code"]):
+    if modules.on("scientia"):
+        codes = [m["code"] for m in call("scientia", "modules")]
+    elif modules.on("canvas"):
+        codes = sorted({code for c in call("canvas", "courses") for code in c["modules"]})
+    else:
+        pytest.skip("needs scientia or canvas to list modules")
+    for code in codes:
+        if rows := call("panopto", "recordings", module=code):
             return rows
     pytest.fail("no enrolled module has recordings")
 

@@ -8,6 +8,23 @@ path="$(dirname "$uv"):$(dirname "$browser"):/usr/bin:/bin:/usr/sbin:/sbin"
 logs="$HOME/.config/context-mcp"
 agents="$HOME/Library/LaunchAgents"
 mkdir -p "$logs" "$agents"
+modules=" $(uv run --frozen --directory "$repo" python -m context_mcp.modules) "
+
+has() {
+    for name in "$@"; do
+        case "$modules" in *" $name "*) return 0 ;; esac
+    done
+    return 1
+}
+
+remove_agent() {
+    label="com.context-mcp.$1"
+    plist="$agents/$label.plist"
+    [ -f "$plist" ] || return 0
+    launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+    rm -f "$plist"
+    echo "removed $label"
+}
 
 install_agent() {
     label="com.context-mcp.$1"
@@ -55,5 +72,14 @@ EOF
     echo "loaded $label"
 }
 
-install_agent outlook-refresh context_mcp.mail.refresh
-install_agent imperial-refresh context_mcp.imperial.refresh
+if has outlook; then
+    install_agent outlook-refresh context_mcp.mail.refresh
+else
+    remove_agent outlook-refresh
+fi
+
+if has scientia labts canvas panopto ed; then
+    install_agent imperial-refresh context_mcp.imperial.refresh
+else
+    remove_agent imperial-refresh
+fi

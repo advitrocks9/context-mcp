@@ -1,82 +1,61 @@
 # context-mcp
 
-A local MCP server that gives an agent your personal context and your Imperial
-coursework through one connection. It reads and triages. It never sends a message,
-posts, submits coursework or permanently deletes anything. macOS only.
-
-Each connector is one tool. Call it with `op="help"` to list its operations,
-`op="schema"` for their arguments, then `op="<name>", params={...}` to run one.
-
-## Connectors
-
-| Tool | What it reads | Sign-in |
-| --- | --- | --- |
-| `mail` | Gmail and Imperial Outlook. Lists, searches and reads mail, and files, tags or trashes it recoverably | Gmail OAuth, Outlook web |
-| `calendar` | Google and Outlook calendars. Reads events, and can RSVP, create or delete them | same as mail |
-| `scientia` | DoC modules, exercises and specs, resources, past papers, marks | DoC login |
-| `labts` | Lab exercises, submission and test state, repositories | DoC login |
-| `canvas` | Maths courses, pages, deadlines, announcements, linked file downloads | Microsoft SSO |
-| `panopto` | Lecture recordings, transcripts, search across lectures | Microsoft SSO |
-| `ed` | Ed Discussion courses, threads, announcements, search | Microsoft SSO |
-| `imperial` | Session status, refresh, downloaded files, cache | none |
-| `whatsapp` | WhatsApp Desktop chats, contacts, message search, read-only SQL | none |
-| `linkedin` | Profiles, people and job search, feed, messages, notifications | LinkedIn login |
-
-Imperial downloads land in `~/Projects/imperial/files`, or `IMPERIAL_DIR` if set.
-Sessions and tokens live in `~/.config/context-mcp`.
+A local MCP server that gives Claude your Imperial coursework, mail and calendar, and
+optionally LinkedIn and WhatsApp. macOS only.
 
 ## Setup
 
-1. Install the tools.
+Paste this into Claude Code:
 
-   ```bash
-   brew install uv node
-   npm install -g agent-browser
-   agent-browser install
-   uv sync
-   ```
+```
+Set up context-mcp on my Mac. Clone https://github.com/advitrocks9/context-mcp to ~/.claude/mcp/context-mcp and follow the new-user setup in AGENTS.md. Ask me which modules I want before installing anything. Stop at every sign-in, I log in myself.
+```
 
-2. Sign in to Outlook web in the window that opens, and tick Stay signed in. This
-   also signs in Canvas, Panopto and Ed.
+The agent asks which modules you want, installs what they need and waits while you
+sign in to each one.
 
-   ```bash
-   uv run python -m context_mcp.mail.setup
-   ```
+## Modules
 
-3. Sign in to Scientia and LabTS with your DoC login, then harvest every Imperial
-   session.
+| Module | What it reads | Sign-in |
+| --- | --- | --- |
+| `outlook` | Imperial Outlook mail and calendar | Imperial Microsoft account |
+| `gmail` | Gmail and Google Calendar | Your own Google Cloud OAuth client |
+| `scientia` | DoC modules, exercises, specs, resources, past papers, marks | DoC login |
+| `labts` | DoC lab exercises, submissions, test results | DoC login |
+| `canvas` | Canvas courses, pages, deadlines, announcements, files | Imperial Microsoft account |
+| `panopto` | Lecture recordings and transcripts | Imperial Microsoft account |
+| `ed` | Ed Discussion courses and threads | Imperial Microsoft account |
+| `whatsapp` | WhatsApp Desktop chats and messages | WhatsApp Desktop |
+| `linkedin` | Profiles, people and job search, feed, messages | LinkedIn |
 
-   ```bash
-   uv run python -m context_mcp.imperial.setup scientia labts
-   uv run python -m context_mcp.imperial.refresh
-   ```
+Set `MODULES` in `.env` to a comma-separated list:
 
-4. Keep the sessions alive in the background. This refreshes Outlook and Imperial
-   every 8 hours, and sends one macOS notification if a provider needs a fresh
-   sign-in. Rerun it if you move the repo.
+```
+MODULES=outlook,canvas,panopto,ed
+```
 
-   ```bash
-   scripts/install-launchagents.sh
-   ```
+Empty turns everything on. After changing it, run `scripts/install-launchagents.sh`
+and restart Claude Code.
 
-5. Register the server from inside the repo, then restart Claude Code.
+## Tools
 
-   ```bash
-   claude mcp add -s user context -- uv run --directory "$PWD" python server.py
-   ```
+Each enabled module is one tool. Call it with `op="help"` to list its operations,
+`op="schema"` for their arguments, then `op="<name>", params={...}` to run one.
 
-### Optional connectors
+- `mail` and `calendar` appear when `outlook` or `gmail` is on and cover whichever of
+  the two are on.
+- `imperial` appears when any Imperial module is on. It shows sign-in status,
+  refreshes sessions and lists downloaded files.
 
-- Gmail and Google Calendar. In Google Cloud Console create a project, enable the
-  Gmail API and the Google Calendar API, add yourself as a test user on the consent
-  screen, and create an OAuth client of type Desktop app. Copy `.env.example` to
-  `.env`, fill in the client id and secret, then run
-  `uv run python -m context_mcp.mail.auth`. Publish the consent screen, or the token
-  expires after 7 days.
-- LinkedIn. Run `uv run patchright install chromium`, then
-  `uv run python -m context_mcp.linkedin.login`.
-- WhatsApp. Sign in to WhatsApp Desktop, and give the app that runs your agent Full
-  Disk Access in System Settings, Privacy & Security.
+`mail` can also draft, move, label, flag, mark read or spam, trash, and create
+folders and filters. `calendar` can RSVP and create, update or delete events.
+
+## Files
+
+- Imperial downloads go to `~/Projects/imperial/files`, or `IMPERIAL_DIR` if set.
+- Sign-ins and tokens live in `~/.config/context-mcp`.
+- Two LaunchAgents refresh the Outlook and Imperial sign-ins every 8 hours and send a
+  macOS notification when one needs a fresh sign-in.
 
 ## Check
 
@@ -84,8 +63,8 @@ Sessions and tokens live in `~/.config/context-mcp`.
 uv run pytest
 ```
 
-Every operation runs live against your accounts, read-only. The run ends with one
-line per connector: passed, failed, or not set up with the command that fixes it.
+Tests run live against your accounts. The run ends with one line per module: passed
+and failed counts, `disabled`, or `not set up` with the command that fixes it.
 
 ```bash
 uv run ruff check .

@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
+from context_mcp import modules
 from context_mcp.calendar import calendar_api
 from context_mcp.common import parallel_map
 from context_mcp.toolkit import DESTRUCTIVE, READ, REVERSIBLE, threaded
@@ -23,7 +24,7 @@ def _read(fn: str, provider: str, **kwargs: Any) -> list[dict[str, Any]]:
         except Exception as exc:
             return [{"provider": name, "error": str(exc)}]
 
-    out = [row for rows in parallel_map(call, ["gmail", "outlook"] if provider == "both" else [provider])
+    out = [row for rows in parallel_map(call, modules.mail_providers() if provider == "both" else [modules.require(provider)])
            for row in rows]
     out.sort(key=lambda e: e.get("start", "") or "")
     return out
@@ -51,21 +52,21 @@ def register(mcp: FastMCP) -> None:
     @tool(title="Calendar Get Event", annotations=READ)
     def calendar_get_event(provider: Mut, id: str) -> dict[str, Any]:
         """Read one event by provider and id. Read-only."""
-        return calendar_api.get_event(provider, id)
+        return calendar_api.get_event(modules.require(provider), id)
 
     @tool(title="Calendar Respond", annotations=REVERSIBLE)
     def calendar_respond(provider: Mut, id: str,
                          response: Literal["accept", "decline", "tentative"],
                          comment: str = "", notify: Notify = True) -> dict[str, Any]:
         """RSVP accept, decline, or tentative to an invitation. Respond again to change it."""
-        return calendar_api.respond_event(provider, id, response, comment=comment, notify=notify)
+        return calendar_api.respond_event(modules.require(provider), id, response, comment=comment, notify=notify)
 
     @tool(title="Calendar Create Event", annotations=REVERSIBLE)
     def calendar_create_event(provider: Mut, subject: str, start: str, end: str,
                               location: str = "", body: str = "", attendees: list[str] | None = None,
                               all_day: bool = False, notify: Notify = False) -> dict[str, Any]:
         """Create an event. Attendees are emailed only when notify=true. Remove with calendar_delete_event."""
-        return calendar_api.create_event(provider, subject, start, end, location=location, body=body,
+        return calendar_api.create_event(modules.require(provider), subject, start, end, location=location, body=body,
                                          attendees=attendees or [], all_day=all_day, notify=notify)
 
     @tool(title="Calendar Update Event", annotations=REVERSIBLE)
@@ -73,18 +74,18 @@ def register(mcp: FastMCP) -> None:
                               end: str = "", location: str = "", body: str = "",
                               notify: Notify = False) -> dict[str, Any]:
         """Update fields on an event you own. Attendees emailed only when notify=true."""
-        return calendar_api.update_event(provider, id, subject=subject, start=start, end=end,
+        return calendar_api.update_event(modules.require(provider), id, subject=subject, start=start, end=end,
                                          location=location, body=body, notify=notify)
 
     @tool(title="Calendar Delete Event", annotations=DESTRUCTIVE)
     def calendar_delete_event(provider: Mut, id: str, notify: Notify = False) -> dict[str, Any]:
         """Delete one event by id. Not reversible; requires a concrete id, never a wildcard."""
-        return calendar_api.delete_event(provider, id, notify=notify)
+        return calendar_api.delete_event(modules.require(provider), id, notify=notify)
 
     @tool(title="Calendar Bulk Delete", annotations=DESTRUCTIVE)
     def calendar_bulk_delete(provider: Mut, start: str = "", end: str = "", query: str = "",
                              dry_run: bool = True, confirm: bool = False, notify: Notify = False,
                              limit: Annotated[int, Field(default=100, ge=1, le=500)] = 100) -> dict[str, Any]:
         """Preview and delete a batch of events by range or query. Not reversible; refuses to match everything, previews first, needs confirm=true past the cap."""
-        return calendar_api.bulk_delete(provider, start=start, end=end, query=query,
+        return calendar_api.bulk_delete(modules.require(provider), start=start, end=end, query=query,
                                         dry_run=dry_run, confirm=confirm, notify=notify, limit=limit)

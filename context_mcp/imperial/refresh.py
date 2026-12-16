@@ -11,15 +11,17 @@ import sys
 
 import httpx
 
+from context_mcp import modules
 from context_mcp.imperial import auth
 
 
 def main() -> None:
-    try:
-        auth.scientia_refresh()
-    except httpx.HTTPError as exc:
-        print(f"scientia refresh: {exc}", file=sys.stderr)
-    auth.refresh()
+    if modules.on("scientia"):
+        try:
+            auth.scientia_refresh()
+        except httpx.HTTPError as exc:
+            print(f"scientia refresh: {exc}", file=sys.stderr)
+    print(auth.refresh())
 
 
 if __name__ == "__main__":

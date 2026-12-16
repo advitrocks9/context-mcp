@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
+from context_mcp import modules
 from context_mcp.common import read_audit
 from context_mcp.mail import dispatch, outlook_auth
 from context_mcp.mail.dispatch import batch, is_reversible, message_page, one
@@ -61,7 +62,7 @@ def register(mcp: FastMCP) -> None:
     @tool(title="Mail Status", annotations=READ)
     def mail_status() -> dict[str, Any]:
         """Outlook sign-in state. Signs in from the saved session when it can, and opens an MFA window when it cannot."""
-        return {"outlook": outlook_auth.status()}
+        return {"outlook": outlook_auth.status() if modules.on("outlook") else "disabled"}
 
     @tool(title="Mail Search", annotations=READ)
     def mail_search(

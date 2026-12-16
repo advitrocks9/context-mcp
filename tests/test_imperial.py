@@ -1,9 +1,10 @@
+from context_mcp import modules
 from context_mcp.imperial import http, util
 from tests.client import call, one
 
 
-def test_status_reports_every_provider():
-    assert set(one("imperial", "status")) == {"scientia", "labts", "canvas", "panopto", "ed"}
+def test_status_reports_every_enabled_provider():
+    assert set(one("imperial", "status")) == set(modules.imperial())
 
 
 def test_files_lists_downloaded_files():
