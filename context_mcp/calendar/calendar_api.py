@@ -79,13 +79,17 @@ def list_events(provider: str, days: int = 14, start: str = "", end: str = "",
             "endDateTime": hi.isoformat(),
             "$select": "Subject,Start,End,Location,Organizer,ResponseStatus,IsAllDay,OnlineMeeting",
             "$orderby": "Start/DateTime",
-            "$top": int(limit),
+            "$top": 100 if query else int(limit),
         })
-        rows = outlook.api("GET", f"{OUTLOOK}/calendarview?{params}", headers=_O_PREFER).get("value", [])
-        events = [_o_event(e) for e in rows]
+        url = f"{OUTLOOK}/calendarview?{params}"
+        events: list[dict[str, Any]] = []
+        while url:
+            data = outlook.api("GET", url, headers=_O_PREFER)
+            events += [_o_event(e) for e in data.get("value", [])]
+            url = data.get("@odata.nextLink", "") if query else ""
         if query:
             events = [e for e in events if query.lower() in (e["subject"] or "").lower()]
-        return events
+        return events[:int(limit)]
     query_params = {"timeMin": lo.isoformat(), "timeMax": hi.isoformat(), "singleEvents": "true",
                     "orderBy": "startTime", "maxResults": int(limit)}
     if query:
