@@ -333,7 +333,7 @@ def _attachment(path: str) -> dict[str, Any]:
     p = Path(path).expanduser()
     ctype, _ = mimetypes.guess_type(p.name)
     return {
-        "@odata.type": "#microsoft.graph.fileAttachment",
+        "@odata.type": "#Microsoft.OutlookServices.FileAttachment",
         "Name": p.name,
         "ContentType": ctype or "application/octet-stream",
         "ContentBytes": base64.b64encode(p.read_bytes()).decode(),
